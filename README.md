@@ -30,11 +30,39 @@ LightBurn Software didn't make this and doesn't support it. It doesn't change ho
 
 ## Install
 
-Plug the camera into the Pi first, then pick one of these.
+Plug the camera into the Pi first. Option A works from any computer. Options B and C are there if you'd rather copy files over yourself.
 
-### Option A: from your computer (macOS or Linux)
+### Option A: download it on the Bridge (Windows, macOS or Linux)
 
-Clone this repo, then run `deploy.sh` with the Bridge's IP address:
+You only need an SSH connection to the Bridge. The Bridge downloads the files itself.
+
+**1. Open a terminal.**
+
+- **Windows 10 or 11:** open **PowerShell** (Start menu, type "PowerShell"). Windows already includes the `ssh` command.
+- **macOS:** open **Terminal**.
+- **Linux:** open your terminal app.
+
+**2. Connect to the Bridge.** Replace `192.168.0.110` with your Bridge's IP:
+
+```sh
+ssh -o IPQoS=none pi@192.168.0.110
+```
+
+The first time, it asks whether to trust the Bridge's key. Type `yes`. The password is `raspberry` unless you've changed it, and nothing shows on screen while you type it. (The `-o IPQoS=none` part works around an SSH stall on the Pi's Wi-Fi until the installer fixes it. See [Troubleshooting](#troubleshooting).)
+
+**3. Download and install.** On the Bridge, paste these three lines:
+
+```sh
+curl -L https://github.com/teamchrisfromthelc/lightburn-bridge-camera/archive/refs/heads/main.tar.gz | tar xz
+cd lightburn-bridge-camera-main
+sudo ./install.sh
+```
+
+When it finishes, it prints the camera URL. Type `exit` to close the SSH connection.
+
+### Option B: deploy from macOS or Linux
+
+If you've cloned the repo onto your computer, `deploy.sh` copies it to the Bridge and runs the installer in one step:
 
 ```sh
 git clone https://github.com/teamchrisfromthelc/lightburn-bridge-camera.git
@@ -42,18 +70,34 @@ cd lightburn-bridge-camera
 ./deploy.sh 192.168.0.110
 ```
 
-It copies the repo to the Bridge over SSH and runs the installer there. You'll get a password prompt unless you've set up an SSH key. On Windows, use Option B (or run `deploy.sh` from WSL).
+You'll get a password prompt unless you've set up an SSH key. On Windows, `deploy.sh` runs under [WSL](https://learn.microsoft.com/windows/wsl/install), but Option A or C is simpler.
 
-### Option B: on the Bridge itself
+### Option C: copy the folder over from Windows
 
-SSH in (`ssh pi@<bridge-ip>`), get a copy of the repo onto the Pi, then:
+Use this if you've already downloaded the repo, say with GitHub's **Code > Download ZIP**.
 
-```sh
-cd lightburn-bridge-camera
-sudo ./install.sh
-```
+1. Extract the ZIP. You'll get a folder named `lightburn-bridge-camera-main`.
+2. In PowerShell, go to the folder that *contains* it (for example `cd $HOME\Downloads`) and copy it to the Bridge:
 
-This repo is private, so `git clone` on the Pi needs GitHub credentials. Copying the folder over with `scp -r` works too.
+   ```powershell
+   scp -r -o IPQoS=none .\lightburn-bridge-camera-main pi@192.168.0.110:
+   ```
+
+   Keep the `:` on the end. It puts the folder in the `pi` user's home folder.
+3. Connect and run the installer:
+
+   ```powershell
+   ssh -o IPQoS=none pi@192.168.0.110
+   ```
+
+   ```sh
+   cd lightburn-bridge-camera-main
+   sudo bash install.sh
+   ```
+
+Use `sudo bash install.sh` here, not `./install.sh`. Windows doesn't keep the file's executable flag, so `./install.sh` fails with "Permission denied".
+
+If you'd rather click than type, [WinSCP](https://winscp.net/) copies the folder too (SFTP to the Bridge's IP, user `pi`), and [PuTTY](https://www.putty.org/) can stand in for the `ssh` command. Don't edit the scripts in Notepad, because Windows line endings break them on the Pi.
 
 ### What the installer does
 
@@ -130,24 +174,22 @@ The camera service log is also on the web dashboard, at `http://<bridge-ip>/serv
 
 Updating the Bridge means flashing a new image, which wipes everything this project installed. Just install again.
 
-The fresh image won't have your SSH key either. If you use one:
+Run the same [install](#install) steps again. Check your settings afterward, because the settings file goes back to the defaults.
 
-```sh
-ssh-copy-id pi@<bridge-ip>
-```
+The fresh image also has a new SSH host key, so `ssh` will warn that the host key changed. Clear the old one with `ssh-keygen -R <bridge-ip>` (that works on Windows too) and connect again. If you used an SSH key to log in, copy it back over with `ssh-copy-id pi@<bridge-ip>` (macOS and Linux).
 
-Then run `./deploy.sh <bridge-ip>` again. Check your settings afterward, because the settings file goes back to the defaults.
+To update to a newer version of this project, run the install again from the new copy. It keeps your settings.
 
 ## Uninstall
 
-From your computer:
+On the Bridge, from the folder you installed from:
 
 ```sh
-./deploy.sh <bridge-ip> uninstall          # remove the camera stream and dashboard changes
-./deploy.sh <bridge-ip> uninstall --all    # also undo the SSH, Wi-Fi and apt changes
+sudo bash uninstall.sh          # remove the camera stream and dashboard changes
+sudo bash uninstall.sh --all    # also undo the SSH, Wi-Fi and apt changes
 ```
 
-Or on the Bridge: `sudo ./uninstall.sh` (add `--all` for the same extra cleanup).
+If that folder's gone, download a fresh copy the same way as [Option A](#option-a-download-it-on-the-bridge-windows-macos-or-linux) and run it from there. With `deploy.sh` on macOS or Linux, use `./deploy.sh <bridge-ip> uninstall` (add `--all` for the extra cleanup).
 
 Uninstall removes the service, the settings file, ustreamer and the dashboard launcher, and puts the Bridge's original console launcher back. The build packages stay installed. The console dashboard on the Pi's screen switches back at the next login or reboot.
 
@@ -170,7 +212,11 @@ journalctl -u lbcamstream -n 50
 
 **LightBurn says the URL seems to be invalid.** Make sure the URL ends in `/stream` and opens as plain video in a browser. Check that your computer and the Bridge are on the same network.
 
-**SSH freezes partway through a command or copy.** That's the Wi-Fi QoS problem the installer fixes. Before the first install, connect with `ssh -o IPQoS=none` (`deploy.sh` already does).
+**SSH freezes partway through a command or copy.** That's the Wi-Fi QoS problem the installer fixes on the Pi. Until then, adding `-o IPQoS=none` to `ssh` and `scp` keeps copies *to* the Pi working, as the install steps do (`deploy.sh` adds it for you). Large output *from* the Pi can still stall before the install, so don't copy big files off it until then. The normal install steps don't.
+
+**`./install.sh: Permission denied`.** The copy lost its executable flag, which happens with files copied from Windows. Run `sudo bash install.sh` instead.
+
+**`$'\r': command not found` or `bad interpreter` errors.** The scripts got Windows line endings, usually from opening them in a Windows editor. Download a fresh copy with Option A, or fix them on the Pi with `sed -i 's/\r$//' *.sh files/*`.
 
 **ustreamer won't build.** Builds of the latest ustreamer fail on Buster with `media_v2_pad has no member named index`. The installer pins v6.61 for that reason. If someone changed `USTREAMER_TAG`, set it back.
 
