@@ -1,0 +1,27 @@
+[Unit]
+Description=LightBurn Bridge Camera Stream (ustreamer, MJPEG over HTTP)
+After=network.target
+# Never give up restarting; the camera may be unplugged for long periods.
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/etc/default/lbcamstream
+DynamicUser=yes
+SupplementaryGroups=video
+# ustreamer retries the device on its own when the camera is unplugged.
+# $LBCAM_EXTRA_ARGS is unbraced so systemd splits it into separate arguments.
+ExecStart=/usr/local/bin/ustreamer \
+    --device=${LBCAM_DEVICE} \
+    --format=${LBCAM_FORMAT} \
+    --encoder=${LBCAM_ENCODER} \
+    --resolution=${LBCAM_RESOLUTION} \
+    --desired-fps=${LBCAM_FPS} \
+    --device-timeout=${LBCAM_DEVICE_TIMEOUT} \
+    --host=0.0.0.0 \
+    --port=${LBCAM_PORT} \
+    $LBCAM_EXTRA_ARGS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

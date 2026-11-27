@@ -1,0 +1,5 @@
+#!/bin/sh
+# Console dashboard launcher, run from /home/pi/.profile on the Pi's screen.
+# Installed to /usr/local/bin/lbdash. The Bridge's original is saved as
+# /usr/local/bin/lbdash.orig.
+exec sudo /usr/bin/python3 /opt/lbcam/lbcam_dashboard.py console --cs
